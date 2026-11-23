@@ -1,0 +1,6 @@
+{
+  "name": "TRIVENI Backend Engine & Test Harness",
+  "description": "Deterministic offline TypeScript amount-estimation engine, ECDSA P-256 calibration bundle verifier, REML calibration pipeline, shadow-only Resonance Mass DSP, and statistical test harness for AuraPPH.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
