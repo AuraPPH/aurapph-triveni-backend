@@ -1,0 +1,19 @@
+name: Feature / improvement
+description: Propose an improvement that keeps AuraPPH offline and honest
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes: {label: Problem, description: Who is helped and how?}
+    validations: {required: true}
+  - type: textarea
+    id: idea
+    attributes: {label: Proposed change}
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Safety rules
+      options:
+        - {label: "No patient/pad data, synthetic only", required: true}
+        - {label: "No clinical/accuracy claims", required: true}
+        - {label: "Stays fully offline", required: true}
