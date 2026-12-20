@@ -1,5 +1,5 @@
 {
-  "name": "react-example",
+  "name": "aurapph-triveni-backend",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test": "tsx src/harness/cli.ts 200"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
