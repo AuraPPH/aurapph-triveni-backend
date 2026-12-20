@@ -15,7 +15,16 @@ const nodeProcess = (
 ).process;
 
 async function main() {
-  const sessions = Number(nodeProcess?.argv?.[2] ?? '2000');
+  const sessionsArg = nodeProcess?.argv?.[2];
+  const sessions = sessionsArg === undefined ? 2000 : Number(sessionsArg);
+  if (!Number.isSafeInteger(sessions) || sessions <= 0) {
+    console.error(
+      `Usage: npx tsx src/harness/cli.ts [sessions-per-scenario]\n` +
+        `  sessions-per-scenario must be a positive integer, got: ${sessionsArg}`,
+    );
+    nodeProcess?.exit?.(2);
+    return;
+  }
   console.log(`=== TRIVENI Backend Verification Suite (N=${sessions} sessions/scenario) ===`);
   const report = await runFullSuite({
     sessionsPerScenario: sessions,
