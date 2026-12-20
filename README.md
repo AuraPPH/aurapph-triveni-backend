@@ -42,6 +42,7 @@ default run the same suite:
 npx tsx src/harness/cli.ts        # default: 2000 sessions/scenario
 npx tsx src/harness/cli.ts 200    # same suite (floored to 2000)
 npm test                          # alias for the 200-session invocation
+npm run test:unit                 # unit tests in tests/ (node:test via tsx)
 ```
 
 The harness exits non-zero if any check fails. On a typical laptop it takes
