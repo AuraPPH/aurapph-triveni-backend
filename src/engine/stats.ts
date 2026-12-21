@@ -22,6 +22,9 @@ const LANCZOS_COEFFS = [
 ];
 
 export function logGamma(z: number): number {
+  if (Number.isNaN(z) || (Number.isInteger(z) && z <= 0)) {
+    throw new Error(`logGamma is undefined at poles / NaN, got ${z}`);
+  }
   if (z < 0.5) {
     return Math.log(Math.PI / Math.sin(Math.PI * z)) - logGamma(1 - z);
   }
@@ -35,7 +38,16 @@ export function logGamma(z: number): number {
 }
 
 export function logBeta(a: number, b: number): number {
+  if (!(a > 0) || !(b > 0) || !Number.isFinite(a) || !Number.isFinite(b)) {
+    throw new Error(`logBeta requires finite a, b > 0, got a=${a}, b=${b}`);
+  }
   return logGamma(a) + logGamma(b) - logGamma(a + b);
+}
+
+function requirePositiveFinite(name: string, value: number): void {
+  if (!(value > 0) || !Number.isFinite(value)) {
+    throw new Error(`${name} must be finite and > 0, got ${value}`);
+  }
 }
 
 /** Continued fraction for regularized incomplete beta I_x(a, b) (Lentz method). */
@@ -78,6 +90,9 @@ function betacf(a: number, b: number, x: number): number {
 
 /** Regularized incomplete beta function I_x(a, b). */
 export function regularizedIncompleteBeta(x: number, a: number, b: number): number {
+  requirePositiveFinite('regularizedIncompleteBeta a', a);
+  requirePositiveFinite('regularizedIncompleteBeta b', b);
+  if (Number.isNaN(x)) throw new Error('regularizedIncompleteBeta x must not be NaN');
   if (x <= 0) return 0;
   if (x >= 1) return 1;
   const bt = Math.exp(
@@ -91,6 +106,9 @@ export function regularizedIncompleteBeta(x: number, a: number, b: number): numb
 
 /** Inverse of regularized incomplete beta I_x(a, b) = p via safeguarded bisection. */
 export function inverseRegularizedIncompleteBeta(p: number, a: number, b: number): number {
+  requirePositiveFinite('inverseRegularizedIncompleteBeta a', a);
+  requirePositiveFinite('inverseRegularizedIncompleteBeta b', b);
+  if (Number.isNaN(p)) throw new Error('inverseRegularizedIncompleteBeta p must not be NaN');
   if (p <= 0) return 0;
   if (p >= 1) return 1;
   let lo = 0;
@@ -112,6 +130,8 @@ export function inverseRegularizedIncompleteBeta(p: number, a: number, b: number
 
 /** Student-t CDF P(T <= t) for df > 0. */
 export function studentTCdf(t: number, df: number): number {
+  requirePositiveFinite('studentTCdf df', df);
+  if (Number.isNaN(t)) throw new Error('studentTCdf t must not be NaN');
   if (!Number.isFinite(t)) {
     return t > 0 ? 1 : 0;
   }
@@ -129,8 +149,8 @@ export function studentTQuantile(p: number, df: number): number {
   if (!(p > 0 && p < 1)) {
     throw new Error(`studentTQuantile requires p in (0, 1), got ${p}`);
   }
-  if (!(df >= 1)) {
-    throw new Error(`studentTQuantile requires df >= 1, got ${df}`);
+  if (!(df >= 1) || !Number.isFinite(df)) {
+    throw new Error(`studentTQuantile requires finite df >= 1, got ${df}`);
   }
   if (Math.abs(p - 0.5) < 1e-15) return 0;
   const upper = p > 0.5;
@@ -143,7 +163,10 @@ export function studentTQuantile(p: number, df: number): number {
 
 /** Regularized lower incomplete gamma P(a, x). */
 export function regularizedLowerGamma(a: number, x: number): number {
+  requirePositiveFinite('regularizedLowerGamma a', a);
+  if (Number.isNaN(x)) throw new Error('regularizedLowerGamma x must not be NaN');
   if (x <= 0) return 0;
+  if (!Number.isFinite(x)) return 1;
   const gln = logGamma(a);
   if (x < a + 1) {
     // Series representation
@@ -185,6 +208,8 @@ export function regularizedLowerGamma(a: number, x: number): number {
 }
 
 export function chiSquareCdf(x: number, df: number): number {
+  requirePositiveFinite('chiSquareCdf df', df);
+  if (Number.isNaN(x)) throw new Error('chiSquareCdf x must not be NaN');
   if (x <= 0) return 0;
   return regularizedLowerGamma(df / 2, x / 2);
 }
@@ -194,8 +219,8 @@ export function chiSquareQuantile(p: number, df: number): number {
   if (!(p > 0 && p < 1)) {
     throw new Error(`chiSquareQuantile requires p in (0, 1), got ${p}`);
   }
-  if (!(df > 0)) {
-    throw new Error(`chiSquareQuantile requires df > 0, got ${df}`);
+  if (!(df > 0) || !Number.isFinite(df)) {
+    throw new Error(`chiSquareQuantile requires finite df > 0, got ${df}`);
   }
   let lo = 0;
   let hi = Math.max(df + 10 * Math.sqrt(2 * df), 50);
@@ -221,7 +246,20 @@ export function chiSquareQuantile(p: number, df: number): number {
  * Exact one-sided Clopper-Pearson lower bound for k successes in n trials at confidence (1 - alpha).
  * Default alpha = 0.05 (one-sided 95% lower bound).
  */
+function requireClopperPearsonArgs(k: number, n: number, alpha: number): void {
+  if (!(alpha > 0 && alpha < 1)) {
+    throw new Error(`Clopper-Pearson alpha must be in (0, 1), got ${alpha}`);
+  }
+  if (!Number.isInteger(k) || k < 0) {
+    throw new Error(`Clopper-Pearson k must be a non-negative integer, got ${k}`);
+  }
+  if (n > 0 && (!Number.isInteger(n) || k > n)) {
+    throw new Error(`Clopper-Pearson requires integer n >= k, got k=${k}, n=${n}`);
+  }
+}
+
 export function clopperPearsonLowerBound(k: number, n: number, alpha = 0.05): number {
+  requireClopperPearsonArgs(k, n, alpha);
   if (n <= 0) return 0;
   if (k <= 0) return 0;
   if (k >= n) return Math.pow(alpha, 1 / n);
@@ -234,6 +272,7 @@ export function clopperPearsonLowerBound(k: number, n: number, alpha = 0.05): nu
  * At k = 0, n = 60, alpha = 0.05 => 1 - 0.05^(1/60) ≈ 0.04870 <= 0.05.
  */
 export function clopperPearsonUpperBound(k: number, n: number, alpha = 0.05): number {
+  requireClopperPearsonArgs(k, n, alpha);
   if (n <= 0) return 1;
   if (k >= n) return 1;
   if (k <= 0) return 1 - Math.pow(alpha, 1 / n);
@@ -244,6 +283,12 @@ export function clopperPearsonUpperBound(k: number, n: number, alpha = 0.05): nu
 export function percentile(values: readonly number[], p: number): number {
   if (values.length === 0) {
     throw new Error('Cannot compute percentile of empty array');
+  }
+  if (Number.isNaN(p)) {
+    throw new Error('percentile p must not be NaN');
+  }
+  if (values.some((v) => !Number.isFinite(v))) {
+    throw new Error('percentile values must all be finite');
   }
   const sorted = [...values].sort((a, b) => a - b);
   if (p <= 0) return sorted[0];

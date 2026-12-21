@@ -6,7 +6,11 @@ import {
   chiSquareQuantile,
   clopperPearsonLowerBound,
   clopperPearsonUpperBound,
+  inverseRegularizedIncompleteBeta,
+  logBeta,
   logGamma,
+  regularizedIncompleteBeta,
+  regularizedLowerGamma,
   mean,
   median,
   percentile,
@@ -124,5 +128,55 @@ describe('percentile / median / mean', () => {
 
   it('percentile of empty array throws', () => {
     assert.throws(() => percentile([], 0.5));
+  });
+});
+
+describe('domain validation (fail loud, never silently wrong)', () => {
+  it('logGamma rejects poles and NaN; logBeta rejects non-positive shapes', () => {
+    assert.throws(() => logGamma(0));
+    assert.throws(() => logGamma(-2));
+    assert.throws(() => logGamma(NaN));
+    assert.throws(() => logBeta(0, 1));
+    assert.throws(() => logBeta(1, NaN));
+    close(logBeta(1, 1), 0, 1e-12, 'logBeta(1, 1)');
+  });
+
+  it('incomplete beta/gamma reject invalid shapes and NaN arguments', () => {
+    assert.throws(() => regularizedIncompleteBeta(0.5, 0, 1));
+    assert.throws(() => regularizedIncompleteBeta(NaN, 1, 1));
+    assert.throws(() => inverseRegularizedIncompleteBeta(NaN, 1, 1));
+    assert.throws(() => inverseRegularizedIncompleteBeta(0.5, -1, 1));
+    assert.throws(() => regularizedLowerGamma(0, 1));
+    assert.throws(() => regularizedLowerGamma(1, NaN));
+    assert.equal(regularizedLowerGamma(2, Infinity), 1);
+    close(inverseRegularizedIncompleteBeta(regularizedIncompleteBeta(0.3, 2, 5), 2, 5), 0.3, 1e-9, 'beta round-trip');
+  });
+
+  it('CDFs reject invalid df and NaN instead of returning a plausible number', () => {
+    assert.throws(() => studentTCdf(1, 0));
+    assert.throws(() => studentTCdf(NaN, 5));
+    assert.throws(() => chiSquareCdf(1, -1));
+    assert.throws(() => chiSquareCdf(NaN, 5));
+    assert.throws(() => studentTQuantile(0.95, Infinity));
+    assert.throws(() => chiSquareQuantile(0.95, Infinity));
+  });
+
+  it('Clopper-Pearson rejects impossible counts and alpha outside (0, 1)', () => {
+    assert.throws(() => clopperPearsonUpperBound(61, 60));
+    assert.throws(() => clopperPearsonLowerBound(-1, 60));
+    assert.throws(() => clopperPearsonUpperBound(0, 60, 0));
+    assert.throws(() => clopperPearsonUpperBound(0, 60, 1));
+    // Regression: alpha = 2 used to produce a negative "bound".
+    assert.throws(() => clopperPearsonUpperBound(0, 60, 2));
+    assert.throws(() => clopperPearsonLowerBound(1.5, 60));
+    // n = 0 keeps the no-information sentinel (lower 0 / upper 1).
+    assert.equal(clopperPearsonLowerBound(0, 0), 0);
+    assert.equal(clopperPearsonUpperBound(0, 0), 1);
+  });
+
+  it('percentile rejects NaN p and non-finite values', () => {
+    assert.throws(() => percentile([1, 2, 3], NaN));
+    assert.throws(() => percentile([1, NaN, 3], 0.5));
+    assert.throws(() => median([1, Infinity]));
   });
 });
