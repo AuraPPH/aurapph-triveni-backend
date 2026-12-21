@@ -58,6 +58,26 @@ describe('SeededRng', () => {
     assert.throws(() => rng.gamma(-1));
   });
 
+  it('rejects invalid arguments instead of silently sampling garbage', () => {
+    assert.throws(() => new SeededRng(NaN));
+    assert.throws(() => new SeededRng(Infinity));
+    const rng = new SeededRng(11);
+    assert.throws(() => rng.uniform(3, -2));
+    assert.throws(() => rng.uniform(0, NaN));
+    assert.throws(() => rng.int(6, 1));
+    assert.throws(() => rng.int(1.5, 6));
+    assert.throws(() => rng.normal(0, -1));
+    assert.throws(() => rng.normal(NaN));
+    assert.throws(() => rng.gamma(NaN));
+    assert.throws(() => rng.gamma(Infinity));
+    assert.throws(() => rng.chiSquare(0));
+    assert.throws(() => rng.studentT(-3));
+    // Degenerate-but-valid ranges still work.
+    assert.equal(rng.uniform(2, 2), 2);
+    assert.equal(rng.int(4, 4), 4);
+    assert.equal(rng.normal(5, 0), 5);
+  });
+
   it('pick returns an element and rejects empty arrays', () => {
     const rng = new SeededRng(5);
     assert.ok(['a', 'b', 'c'].includes(rng.pick(['a', 'b', 'c'])));

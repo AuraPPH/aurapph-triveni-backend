@@ -7,6 +7,9 @@ export class SeededRng {
   private spareNormal: number | null = null;
 
   constructor(seed: number) {
+    if (!Number.isFinite(seed)) {
+      throw new Error(`SeededRng seed must be finite, got ${seed}`);
+    }
     // Mix seed to avoid degenerate 0 state
     this.state = (seed >>> 0) || 0x9e3779b9;
   }
@@ -27,16 +30,31 @@ export class SeededRng {
 
   /** Uniform float in [min, max). */
   uniform(min: number, max: number): number {
+    if (!Number.isFinite(min) || !Number.isFinite(max) || max < min) {
+      throw new Error(`uniform requires finite min <= max, got [${min}, ${max})`);
+    }
     return min + (max - min) * this.next();
   }
 
   /** Uniform integer in [minInclusive, maxInclusive]. */
   int(minInclusive: number, maxInclusive: number): number {
+    if (
+      !Number.isInteger(minInclusive) ||
+      !Number.isInteger(maxInclusive) ||
+      maxInclusive < minInclusive
+    ) {
+      throw new Error(
+        `int requires integer min <= max, got [${minInclusive}, ${maxInclusive}]`,
+      );
+    }
     return minInclusive + Math.floor(this.next() * (maxInclusive - minInclusive + 1));
   }
 
   /** Standard normal N(0, 1) via Box-Muller transform. */
   normal(mean = 0, sd = 1): number {
+    if (!Number.isFinite(mean) || !Number.isFinite(sd) || sd < 0) {
+      throw new Error(`normal requires finite mean and sd >= 0, got mean=${mean}, sd=${sd}`);
+    }
     if (this.spareNormal !== null) {
       const z = this.spareNormal;
       this.spareNormal = null;
@@ -52,8 +70,8 @@ export class SeededRng {
 
   /** Gamma(shape, scale=1) via Marsaglia & Tsang method. */
   gamma(shape: number): number {
-    if (shape <= 0) {
-      throw new Error(`Gamma shape must be positive, got ${shape}`);
+    if (!(shape > 0) || !Number.isFinite(shape)) {
+      throw new Error(`Gamma shape must be finite and positive, got ${shape}`);
     }
     if (shape < 1) {
       const g = this.gamma(shape + 1);
@@ -81,11 +99,17 @@ export class SeededRng {
 
   /** Chi-square with df degrees of freedom. */
   chiSquare(df: number): number {
+    if (!(df > 0) || !Number.isFinite(df)) {
+      throw new Error(`chiSquare df must be finite and positive, got ${df}`);
+    }
     return 2 * this.gamma(df / 2);
   }
 
   /** Student-t with df degrees of freedom. */
   studentT(df: number): number {
+    if (!(df > 0) || !Number.isFinite(df)) {
+      throw new Error(`studentT df must be finite and positive, got ${df}`);
+    }
     const z = this.normal();
     const chi2 = this.chiSquare(df);
     return z / Math.sqrt(chi2 / df);
