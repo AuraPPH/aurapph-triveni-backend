@@ -58,17 +58,28 @@ export function validateMassUnlockEvidence(
   if (!Number.isInteger(ev.boundModeUbViolations) || ev.boundModeUbViolations !== 0) {
     reasons.push(`Bound mode requires 0 UB violations, got ${ev.boundModeUbViolations}`);
   }
-  const cpUpper = clopperPearsonUpperBound(
-    Math.max(0, ev.boundModeUbViolations),
-    Math.max(1, ev.boundModeBenchPads),
-    0.05,
-  );
+  const cpInputsValid =
+    Number.isInteger(ev.boundModeBenchPads) &&
+    ev.boundModeBenchPads >= 1 &&
+    Number.isInteger(ev.boundModeUbViolations) &&
+    ev.boundModeUbViolations >= 0 &&
+    ev.boundModeUbViolations <= ev.boundModeBenchPads;
+  const cpUpper = cpInputsValid
+    ? clopperPearsonUpperBound(ev.boundModeUbViolations, ev.boundModeBenchPads, 0.05)
+    : 1;
   if (cpUpper > 0.05) {
     reasons.push(
       `One-sided 95% Clopper-Pearson violation upper bound (${(cpUpper * 100).toFixed(2)}%) exceeds 5.0%`,
     );
   }
-  if (!ev.heldOutClusterValidated || ev.heldOutClusterCount < 3 || ev.heldOutClusterCoverage < 0.9) {
+  if (
+    !ev.heldOutClusterValidated ||
+    !Number.isInteger(ev.heldOutClusterCount) ||
+    ev.heldOutClusterCount < 3 ||
+    !Number.isFinite(ev.heldOutClusterCoverage) ||
+    ev.heldOutClusterCoverage < 0.9 ||
+    ev.heldOutClusterCoverage > 1
+  ) {
     reasons.push(
       'Held-out cluster validation gate failed (requires validated=true, clusters>=3, coverage>=0.90)',
     );
@@ -79,12 +90,12 @@ export function validateMassUnlockEvidence(
 
   if (boundUnlocked && policy.requestedMode === 'FUSED' && ev.dilutionValidationByStratum) {
     for (const [key, dil] of Object.entries(ev.dilutionValidationByStratum)) {
+      const coverages = [dil.coverageAtF06, dil.coverageAtF08, dil.coverageAtF10];
       if (
         dil.stratumKey === key &&
+        Number.isInteger(dil.padsPerDilutionLevel) &&
         dil.padsPerDilutionLevel >= 15 &&
-        dil.coverageAtF06 >= 0.9 &&
-        dil.coverageAtF08 >= 0.9 &&
-        dil.coverageAtF10 >= 0.9
+        coverages.every((c) => Number.isFinite(c) && c >= 0.9 && c <= 1)
       ) {
         fusedUnlockedStrata.add(key);
       }
@@ -138,6 +149,27 @@ export function computeMassBoundMode(params: {
   }
 
   const qM = params.qMass ?? qArea;
+  if (
+    !Number.isFinite(muA) ||
+    !Number.isFinite(sA) ||
+    sA <= 0 ||
+    !Number.isFinite(qM) ||
+    qM < 0 ||
+    !Number.isFinite(loAreaMl) ||
+    !Number.isFinite(hiAreaMl) ||
+    loAreaMl <= 0 ||
+    hiAreaMl < loAreaMl
+  ) {
+    return {
+      mode: 'BOUND',
+      applicable: false,
+      rejectionReason: 'Invalid area-side parameters for bound mode',
+      ellHat: Number.isFinite(muA) ? muA : null,
+      s: Number.isFinite(sA) && sA > 0 ? sA : null,
+      loMl: Number.isFinite(loAreaMl) ? loAreaMl : null,
+      hiMl: Number.isFinite(hiAreaMl) ? hiAreaMl : null,
+    };
+  }
   const ubMassMl = Math.exp(massObs.ellM + qM * massObs.sM);
   const boundDisagreement = ubMassMl < loAreaMl;
   // Cap UB only; clamp at loAreaMl to preserve lo <= hi invariant (see DECISIONS.md §4)
@@ -185,6 +217,24 @@ export function computeMassFusedGls(params: {
       mode: 'FUSED',
       applicable: false,
       rejectionReason: 'Invalid MassObs parameters',
+      ellHat: null,
+      s: null,
+      loMl: null,
+      hiMl: null,
+    };
+  }
+
+  if (
+    !Number.isFinite(muA) ||
+    !Number.isFinite(sA) ||
+    sA <= 0 ||
+    !Number.isFinite(qFused) ||
+    qFused < 0
+  ) {
+    return {
+      mode: 'FUSED',
+      applicable: false,
+      rejectionReason: 'Invalid area-side parameters for fused mode',
       ellHat: null,
       s: null,
       loMl: null,
