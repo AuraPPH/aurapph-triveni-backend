@@ -25,6 +25,19 @@ export interface QuantileComputation {
   readonly clusterResidualScale: number | null;
 }
 
+function unsupported(): QuantileComputation {
+  return {
+    tier: 'UNSUPPORTED',
+    label: 'UNSUPPORTED_STRATUM',
+    guarantee: false,
+    q: null,
+    branch: 'UNSUPPORTED',
+    rankIndex1Based: null,
+    studentTMultiplier: null,
+    clusterResidualScale: null,
+  };
+}
+
 /**
  * Compute quantile q from cluster count L and sorted cluster-level standardized residuals.
  */
@@ -39,16 +52,18 @@ export function computeClusterQuantile(
     sortedClusterScores.length < clusterCountL ||
     !(alphaPrime > 0 && alphaPrime < 1)
   ) {
-    return {
-      tier: 'UNSUPPORTED',
-      label: 'UNSUPPORTED_STRATUM',
-      guarantee: false,
-      q: null,
-      branch: 'UNSUPPORTED',
-      rankIndex1Based: null,
-      studentTMultiplier: null,
-      clusterResidualScale: null,
-    };
+    return unsupported();
+  }
+
+  // Fail closed on the scores actually used (first L): the conformal rank is
+  // only an order statistic if they are finite, non-negative and sorted
+  // ascending. Unsorted input would otherwise claim GUARANTEED with a q below
+  // the true rank score (silent under-coverage). Scores beyond L are ignored.
+  for (let i = 0; i < clusterCountL; i++) {
+    const z = sortedClusterScores[i];
+    if (!Number.isFinite(z) || z < 0 || (i > 0 && z < sortedClusterScores[i - 1])) {
+      return unsupported();
+    }
   }
 
   // Exact conformal rank: ceil((1 - alpha') * (L + 1)), with 1e-12 IEEE-754 boundary safeguard
@@ -58,17 +73,8 @@ export function computeClusterQuantile(
 
   if (rank1Based <= clusterCountL && rank1Based >= 1) {
     const qEmpirical = sortedClusterScores[rank1Based - 1];
-    if (!Number.isFinite(qEmpirical) || qEmpirical <= 0) {
-      return {
-        tier: 'UNSUPPORTED',
-        label: 'UNSUPPORTED_STRATUM',
-        guarantee: false,
-        q: null,
-        branch: 'UNSUPPORTED',
-        rankIndex1Based: null,
-        studentTMultiplier: null,
-        clusterResidualScale: null,
-      };
+    if (qEmpirical <= 0) {
+      return unsupported();
     }
     return {
       tier: 'GUARANTEED',
@@ -85,24 +91,19 @@ export function computeClusterQuantile(
   // Otherwise PARAMETRIC for L >= 3:
   // m = t_{1 - alpha'/2, L - 1} * sqrt(1 + 1/L) applied to cluster-level standardized residuals
   const df = clusterCountL - 1;
-  const tCrit = studentTQuantile(1 - alphaPrime / 2, df);
+  // For alpha' below ~2^-52, 1 - alpha'/2 rounds to exactly 1 and the t
+  // quantile is undefined; fail closed instead of throwing into callers
+  // that expect an UNSUPPORTED result (loader sanity, amount engine).
+  const pCrit = 1 - alphaPrime / 2;
+  if (!(pCrit > 0 && pCrit < 1)) {
+    return unsupported();
+  }
+  const tCrit = studentTQuantile(pCrit, df);
   const multiplier = tCrit * Math.sqrt(1 + 1 / clusterCountL);
 
   let sumSq = 0;
   for (let i = 0; i < clusterCountL; i++) {
     const z = sortedClusterScores[i];
-    if (!Number.isFinite(z) || z < 0) {
-      return {
-        tier: 'UNSUPPORTED',
-        label: 'UNSUPPORTED_STRATUM',
-        guarantee: false,
-        q: null,
-        branch: 'UNSUPPORTED',
-        rankIndex1Based: null,
-        studentTMultiplier: null,
-        clusterResidualScale: null,
-      };
-    }
     sumSq += z * z;
   }
 
@@ -110,6 +111,17 @@ export function computeClusterQuantile(
   const rmsCluster = Math.sqrt(sumSq / df);
   const scale = Math.max(1.0, rmsCluster);
   const qParametric = multiplier * scale;
+
+  // Huge-but-finite scores can overflow sumSq to Infinity; never hand back a
+  // non-finite q/multiplier/scale as a usable PARAMETRIC result.
+  if (
+    !Number.isFinite(multiplier) ||
+    !Number.isFinite(scale) ||
+    !Number.isFinite(qParametric) ||
+    qParametric <= 0
+  ) {
+    return unsupported();
+  }
 
   return {
     tier: 'PARAMETRIC',

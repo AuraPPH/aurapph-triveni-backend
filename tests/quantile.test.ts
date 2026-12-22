@@ -80,6 +80,26 @@ describe('computeClusterQuantile empirical conformal branch', () => {
     assertUnsupported(computeClusterQuantile(0.1, 9, withInf));
   });
 
+  it('unsorted scores within L are unsupported, never guaranteed', () => {
+    // Descending input: rank 9 would pick 0.1 while the true 9th order
+    // statistic is 0.9 — claiming GUARANTEED there is silent under-coverage.
+    assertUnsupported(
+      computeClusterQuantile(0.1, 9, [0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1]),
+    );
+    // A single out-of-order pair anywhere within L also fails closed.
+    assertUnsupported(computeClusterQuantile(0.5, 3, [0.2, 1.3, 0.7]));
+  });
+
+  it('non-finite or negative scores within L are unsupported even off-rank', () => {
+    const nanOffRank = scores(9);
+    nanOffRank[0] = Number.NaN;
+    assertUnsupported(computeClusterQuantile(0.1, 9, nanOffRank));
+    const infOffRank = scores(9);
+    infOffRank[0] = Number.POSITIVE_INFINITY;
+    assertUnsupported(computeClusterQuantile(0.1, 9, infOffRank));
+    assertUnsupported(computeClusterQuantile(0.5, 3, [-5, 0.7, 1.3]));
+  });
+
   it('scores beyond L are ignored', () => {
     const result = computeClusterQuantile(0.1, 9, [...scores(9), Number.NaN]);
     assert.equal(result.branch, 'EMPIRICAL_CONFORMAL');
@@ -138,5 +158,13 @@ describe('computeClusterQuantile parametric branch', () => {
     assert.equal(result.branch, 'PARAMETRIC_STUDENT_T');
     assert.equal(result.guarantee, false);
     assert.ok(result.q !== null && result.q > 0);
+  });
+
+  it('huge finite scores that overflow the RMS are unsupported, not q=Infinity', () => {
+    assertUnsupported(computeClusterQuantile(0.1, 8, new Array(8).fill(1e200)));
+  });
+
+  it('alpha so small that 1 - alpha/2 rounds to 1 is unsupported, not a throw', () => {
+    assertUnsupported(computeClusterQuantile(1e-17, 3, [0.5, 0.6, 0.7]));
   });
 });
