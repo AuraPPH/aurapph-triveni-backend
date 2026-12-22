@@ -77,9 +77,28 @@ export class BundleLoader {
     readonly trustedKeys: readonly TrustedPublicKeyEntry[];
     readonly initialHighestSerial?: number;
   }) {
+    // A non-finite/negative/fractional watermark would silently disable the
+    // rollback guard forever (serial < NaN is false, Math.max(NaN, s) is NaN),
+    // so reject it loudly at construction instead of failing open at load.
+    const initialSerial = options.initialHighestSerial ?? 0;
+    if (!Number.isInteger(initialSerial) || initialSerial < 0) {
+      throw new Error(
+        `initialHighestSerial must be a non-negative integer, got ${String(initialSerial)}`,
+      );
+    }
+    // Duplicate key_ids are ambiguous: verifyAndLoad picks the first match,
+    // so a valid entry listed before a revoked entry with the same key_id
+    // would bypass revocation. The rotation list must name each key once.
+    const seenKeyIds = new Set<string>();
+    for (const entry of options.trustedKeys) {
+      if (seenKeyIds.has(entry.keyId)) {
+        throw new Error(`Duplicate trusted key_id "${entry.keyId}" in rotation list`);
+      }
+      seenKeyIds.add(entry.keyId);
+    }
     this.currentAppVersion = options.currentAppVersion;
     this.keyRing = Object.freeze([...options.trustedKeys]);
-    this.highestSeenSerial = options.initialHighestSerial ?? 0;
+    this.highestSeenSerial = initialSerial;
   }
 
   getHighestSeenSerial(): number {

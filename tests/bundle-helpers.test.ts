@@ -8,7 +8,7 @@ import {
   constantTimeEqualHex,
   sha256Hex,
 } from '../src/bundle/crypto';
-import { compareSemver } from '../src/bundle/loader';
+import { BundleLoader, compareSemver } from '../src/bundle/loader';
 
 describe('compareSemver', () => {
   it('equal versions compare 0', () => {
@@ -121,6 +121,69 @@ describe('sha256Hex known vectors', () => {
     assert.equal(
       await sha256Hex(new TextEncoder().encode('abc')),
       'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+    );
+  });
+});
+
+describe('BundleLoader constructor invariants', () => {
+  const key = (keyId: string, revoked = false) => ({
+    keyId,
+    publicKeyJwk: {},
+    revoked,
+  });
+
+  it('rejects a watermark that would silently disable the rollback guard', () => {
+    // serial < NaN is false and Math.max(NaN, serial) stays NaN, so a NaN
+    // initialHighestSerial accepted every bundle forever, rollback included.
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, -1, 2.5]) {
+      assert.throws(
+        () =>
+          new BundleLoader({
+            currentAppVersion: '1.0.0',
+            trustedKeys: [key('k1')],
+            initialHighestSerial: bad,
+          }),
+        /initialHighestSerial/,
+      );
+    }
+  });
+
+  it('accepts omitted, zero and positive-integer watermarks', () => {
+    const omitted = new BundleLoader({ currentAppVersion: '1.0.0', trustedKeys: [key('k1')] });
+    assert.equal(omitted.getHighestSeenSerial(), 0);
+    const seeded = new BundleLoader({
+      currentAppVersion: '1.0.0',
+      trustedKeys: [key('k1')],
+      initialHighestSerial: 7,
+    });
+    assert.equal(seeded.getHighestSeenSerial(), 7);
+  });
+
+  it('rejects duplicate key_ids so a revoked entry cannot be shadowed', () => {
+    // verifyAndLoad uses the first match, so [valid k, revoked k] would
+    // have bypassed revocation entirely.
+    assert.throws(
+      () =>
+        new BundleLoader({
+          currentAppVersion: '1.0.0',
+          trustedKeys: [key('k1'), key('k1', true)],
+        }),
+      /Duplicate trusted key_id/,
+    );
+    assert.throws(
+      () =>
+        new BundleLoader({
+          currentAppVersion: '1.0.0',
+          trustedKeys: [key('k1', true), key('k1')],
+        }),
+      /Duplicate trusted key_id/,
+    );
+    // Distinct ids, one revoked, remain a valid rotation list.
+    assert.ok(
+      new BundleLoader({
+        currentAppVersion: '1.0.0',
+        trustedKeys: [key('k1', true), key('k2')],
+      }),
     );
   });
 });
