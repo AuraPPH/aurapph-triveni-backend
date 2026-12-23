@@ -174,6 +174,12 @@ export class AmountEngine {
     if (obs.captureFailed) {
       return this.makeGreyPad(obs, 'CAPTURE_FAILED');
     }
+    // An invalid alpha' (corrupt bundle alpha_nominal or caller override)
+    // must fail closed for every pad: the saturated branch below used to
+    // return a FLOOR even when the quantile tier was UNSUPPORTED.
+    if (!(alphaPrime > 0 && alphaPrime < 1)) {
+      return this.makeGreyPad(obs, 'UNSUPPORTED_STRATUM');
+    }
 
     const { stratum, reason } = this.lookupStratum(obs);
     if (!stratum) {
@@ -288,6 +294,22 @@ export class AmountEngine {
         hiMl = shadowMassLog.boundMode.hiMl;
         arms.push('MASS_BOUND');
       }
+    }
+
+    // Extreme-but-finite inputs (huge area, sigma or bundle coefficients)
+    // overflow exp()/s^2 into Infinity/0 bounds. An ASSESSED pad must
+    // carry a finite, ordered interval or be GREY — never a claimed
+    // range with an infinite or zero endpoint.
+    if (
+      !Number.isFinite(ellHat) ||
+      !Number.isFinite(sEff) ||
+      sEff <= 0 ||
+      !Number.isFinite(loMl) ||
+      !Number.isFinite(hiMl) ||
+      loMl <= 0 ||
+      hiMl < loMl
+    ) {
+      return this.makeGreyPad(obs, 'INVALID_BUNDLE_PARAMS');
     }
 
     return Object.freeze({
