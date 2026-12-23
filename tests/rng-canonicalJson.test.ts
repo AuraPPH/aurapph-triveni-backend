@@ -75,6 +75,14 @@ describe('SeededRng', () => {
     // Degenerate-but-valid ranges still work.
     assert.equal(rng.uniform(2, 2), 2);
     assert.equal(rng.int(4, 4), 4);
+    // Opposite extremes: width overflow must not yield Infinity/NaN.
+    for (let i = 0; i < 100; i++) {
+      const wide = rng.uniform(-1e308, 1e308);
+      assert.ok(Number.isFinite(wide) && wide >= -1e308 && wide <= 1e308);
+    }
+    // Ranges wider than the 32-bit granularity of next() are rejected.
+    assert.throws(() => rng.int(0, Number.MAX_SAFE_INTEGER));
+    assert.throws(() => rng.int(-4294967296, 0));
     assert.equal(rng.normal(5, 0), 5);
   });
 

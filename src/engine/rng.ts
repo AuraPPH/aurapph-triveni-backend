@@ -33,7 +33,11 @@ export class SeededRng {
     if (!Number.isFinite(min) || !Number.isFinite(max) || max < min) {
       throw new Error(`uniform requires finite min <= max, got [${min}, ${max})`);
     }
-    return min + (max - min) * this.next();
+    // Convex combination, not min + (max - min) * u: the width overflows
+    // to Infinity for opposite extremes (e.g. [-1e308, 1e308)), which
+    // returned Infinity/NaN from a finite range.
+    const u = this.next();
+    return min * (1 - u) + max * u;
   }
 
   /** Uniform integer in [minInclusive, maxInclusive]. */
@@ -45,6 +49,13 @@ export class SeededRng {
     ) {
       throw new Error(
         `int requires integer min <= max, got [${minInclusive}, ${maxInclusive}]`,
+      );
+    }
+    // next() carries 32 bits of granularity, so a wider range would leave
+    // most integers unreachable while looking uniform. Fail loud instead.
+    if (maxInclusive - minInclusive + 1 > 4294967296) {
+      throw new Error(
+        `int range width must be <= 2^32, got [${minInclusive}, ${maxInclusive}]`,
       );
     }
     return minInclusive + Math.floor(this.next() * (maxInclusive - minInclusive + 1));
