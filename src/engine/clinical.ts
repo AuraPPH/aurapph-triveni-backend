@@ -69,11 +69,28 @@ export interface ClinicalStateSnapshot {
   readonly shadowEvaluation: SessionEvaluation | null;
 }
 
+/**
+ * Runtime guard for events replayed from storage: TypeScript types do not
+ * survive JSON, and an unrecognised state (e.g. 'GREEN') must never enter
+ * the snapshot — the ladder has exactly four states, never green.
+ */
+function isClinicalState(value: unknown): value is ClinicalState {
+  return (
+    value === 'BLUE' || value === 'AMBER' || value === 'RED' || value === 'DARK_RED'
+  );
+}
+
 export function maxClinicalState(a: ClinicalState, b: ClinicalState): ClinicalState {
+  if (!isClinicalState(a) || !isClinicalState(b)) {
+    throw new Error(`maxClinicalState requires valid states, got ${String(a)}, ${String(b)}`);
+  }
   return CLINICAL_STATE_ORDER[a] >= CLINICAL_STATE_ORDER[b] ? a : b;
 }
 
 export function bumpClinicalStateOnce(state: ClinicalState): ClinicalState {
+  if (!isClinicalState(state)) {
+    throw new Error(`bumpClinicalStateOnce requires a valid state, got ${String(state)}`);
+  }
   switch (state) {
     case 'BLUE':
       return 'AMBER';
@@ -154,20 +171,33 @@ export function reduceClinicalState(
     const ev = events[i];
 
     if (ev.type === 'EMERGENCY_BYPASS') {
-      emergencyBypassActive = true;
-      nurseState = maxClinicalState(nurseState, ev.targetState);
+      // A corrupt targetState must not activate the bypass or leak an
+      // off-ladder state into the snapshot; skip the event entirely.
+      if (ev.targetState === 'RED' || ev.targetState === 'DARK_RED') {
+        emergencyBypassActive = true;
+        nurseState = maxClinicalState(nurseState, ev.targetState);
+      }
     } else if (ev.type === 'NURSE_CLASSIFY') {
-      nurseState = maxClinicalState(nurseState, ev.state);
+      if (isClinicalState(ev.state)) {
+        nurseState = maxClinicalState(nurseState, ev.state);
+      }
     } else if (ev.type === 'VITALS') {
       if (
         Number.isFinite(ev.heartRateBpm) &&
         Number.isFinite(ev.systolicBpMmHg) &&
+        ev.heartRateBpm > 0 &&
         ev.systolicBpMmHg > 0 &&
         ev.heartRateBpm / ev.systolicBpMmHg >= 0.9
       ) {
         shockIndexTriggered = true;
       }
-    } else if (ev.type === 'PAD_ASSESSED') {
+    } else if (
+      ev.type === 'PAD_ASSESSED' &&
+      ev.padObs &&
+      typeof ev.padObs === 'object' &&
+      typeof ev.padObs.padId === 'string' &&
+      ev.padObs.padId.length > 0
+    ) {
       // Supersede pad by padId (sticky state will never decrease!)
       activePadsById.set(ev.padObs.padId, {
         padObs: ev.padObs,

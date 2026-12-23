@@ -203,4 +203,24 @@ describe('reduceClinicalState sticky escalation', () => {
   it('bundle registry key joins id and hash', () => {
     assert.equal(makeBundleRegistryKey('bundle-a', 'abc123'), 'bundle-a::abc123');
   });
+
+  it('corrupt replayed events never leak off-ladder states or crash replay', () => {
+    // Events restored from JSON lose their types: 'GREEN' used to land in
+    // nurseState verbatim, and a null padObs crashed the whole replay.
+    const corrupt = [
+      { type: 'NURSE_CLASSIFY', eventId: 'X1', timestampMs: 1, state: 'GREEN' },
+      { type: 'EMERGENCY_BYPASS', eventId: 'X2', timestampMs: 2, targetState: 'GREEN', reason: '' },
+      { type: 'PAD_ASSESSED', eventId: 'X3', timestampMs: 3, padObs: null, bundleId: 'b', bundleSha256: 'a'.repeat(64) },
+      { type: 'VITALS', eventId: 'X4', timestampMs: 4, heartRateBpm: -120, systolicBpMmHg: 100 },
+      nurse('AMBER', 5),
+    ] as unknown as ClinicalEvent[];
+    const snap = reduceClinicalState(corrupt, { cameraLive: false });
+    assert.equal(snap.nurseState, 'AMBER');
+    assert.equal(snap.stickyState, 'AMBER');
+    assert.equal(snap.emergencyBypassActive, false);
+    assert.equal(snap.shockIndexTriggered, false);
+    assert.deepEqual(snap.bundlesUsedInReplay, []);
+    assert.throws(() => maxClinicalState('GREEN' as ClinicalState, 'BLUE'));
+    assert.throws(() => bumpClinicalStateOnce('GREEN' as ClinicalState));
+  });
 });
