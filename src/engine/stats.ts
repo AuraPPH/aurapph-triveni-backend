@@ -22,9 +22,12 @@ const LANCZOS_COEFFS = [
 ];
 
 export function logGamma(z: number): number {
-  if (Number.isNaN(z) || (Number.isInteger(z) && z <= 0)) {
+  if (Number.isNaN(z) || z === Number.NEGATIVE_INFINITY || (Number.isInteger(z) && z <= 0)) {
     throw new Error(`logGamma is undefined at poles / NaN, got ${z}`);
   }
+  // Limit at +Infinity is +Infinity; the Lanczos form degenerates to
+  // Infinity - Infinity = NaN there if evaluated directly.
+  if (z === Number.POSITIVE_INFINITY) return Number.POSITIVE_INFINITY;
   if (z < 0.5) {
     return Math.log(Math.PI / Math.sin(Math.PI * z)) - logGamma(1 - z);
   }
@@ -307,7 +310,15 @@ export function median(values: readonly number[]): number {
 
 export function mean(values: readonly number[]): number {
   if (values.length === 0) return NaN;
-  let sum = 0;
-  for (let i = 0; i < values.length; i++) sum += values[i];
-  return sum / values.length;
+  if (values.some((v) => !Number.isFinite(v))) {
+    throw new Error('mean values must all be finite');
+  }
+  // Scale before summing: a plain sum overflows to Infinity for large
+  // finite inputs (e.g. [1e308, 1e308]) even though the mean is finite,
+  // and an incremental update overflows on opposite extremes instead.
+  let result = 0;
+  for (let i = 0; i < values.length; i++) {
+    result += values[i] / values.length;
+  }
+  return result;
 }

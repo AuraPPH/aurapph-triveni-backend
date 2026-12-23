@@ -124,6 +124,16 @@ describe('percentile / median / mean', () => {
   it('mean, including the empty case', () => {
     close(mean([1, 2, 3, 4]), 2.5, 1e-12, 'mean of 1..4');
     assert.ok(Number.isNaN(mean([])));
+    // Large finite inputs must not overflow through the intermediate sum.
+    assert.equal(mean([1e308, 1e308]), 1e308);
+    assert.equal(mean([1e308, -1e308]), 0);
+    assert.throws(() => mean([1, Number.POSITIVE_INFINITY]));
+    assert.throws(() => mean([Number.NaN]));
+  });
+
+  it('logGamma handles infinite arguments by their limits', () => {
+    assert.equal(logGamma(Number.POSITIVE_INFINITY), Number.POSITIVE_INFINITY);
+    assert.throws(() => logGamma(Number.NEGATIVE_INFINITY));
   });
 
   it('percentile of empty array throws', () => {
