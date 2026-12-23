@@ -45,6 +45,14 @@ describe('compareSemver', () => {
     assert.equal(compareSemver('01.02.003', '1.2.3'), 0);
   });
 
+  it('orders components past 2^53 without precision loss', () => {
+    // Number('9007199254740993') === Number('9007199254740992'), so the
+    // old numeric compare called these equal and could pass min_app.
+    assert.equal(compareSemver('9007199254740993.0.0', '9007199254740992.0.0'), 1);
+    assert.equal(compareSemver('1.9007199254740992.0', '1.9007199254740993.0'), -1);
+    assert.equal(compareSemver('0009007199254740993.0.0', '9007199254740993.0.0'), 0);
+  });
+
   it('returns null for anything that is not strict x.y.z', () => {
     for (const bad of [
       '',

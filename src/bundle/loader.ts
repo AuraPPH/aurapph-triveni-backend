@@ -41,10 +41,14 @@ function deepFreeze<T>(obj: T): T {
   return obj;
 }
 
-function parseSemver(v: string): [number, number, number] | null {
+function parseSemver(v: string): [string, string, string] | null {
   const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(v.trim());
   if (!m) return null;
-  return [Number(m[1]), Number(m[2]), Number(m[3])];
+  // Keep components as zero-stripped digit strings: Number() loses integer
+  // precision past 2^53, so 9007199254740993.0.0 compared equal to
+  // 9007199254740992.0.0 and could pass a min_app gate it should fail.
+  const strip = (s: string) => s.replace(/^0+(?=\d)/, '');
+  return [strip(m[1]), strip(m[2]), strip(m[3])];
 }
 
 export function compareSemver(a: string, b: string): number | null {
@@ -52,6 +56,8 @@ export function compareSemver(a: string, b: string): number | null {
   const pb = parseSemver(b);
   if (!pa || !pb) return null;
   for (let i = 0; i < 3; i++) {
+    // Numeric order on digit strings: longer wins, then lexical.
+    if (pa[i].length !== pb[i].length) return pa[i].length < pb[i].length ? -1 : 1;
     if (pa[i] !== pb[i]) return pa[i] < pb[i] ? -1 : 1;
   }
   return 0;
