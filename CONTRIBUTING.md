@@ -29,3 +29,8 @@ capture-quality gates, calibration-table tooling (synthetic data only),
 UI clarity for nurses/ASHA workers.
 
 By contributing you agree your work is licensed under the repo's license.
+## Claiming an issue
+Comment on the issue before starting so work is not duplicated. If you are new, say what you plan to do and ask any setup question in the same comment. Maintainers aim to respond within 48 hours.
+
+## PR evidence
+Add a short screen recording of the test or demo whenever the change is visible or testable. UI changes need a real screen recording. Engine/test changes need a terminal recording showing the relevant test command and passing result. Attach or link it in the PR description. Label honestly what the recording shows.

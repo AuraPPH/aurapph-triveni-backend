@@ -25,6 +25,18 @@ verification harness, plus a small Vite front end used to inspect it.
   and cannot affect the reported interval until its unlock evidence exists
   (see [DECISIONS.md](DECISIONS.md) §7).
 
+## Contributors wanted
+
+TRIVENI needs developers who care about offline health-tech, TypeScript, testing, accessibility, and honest validation. Good first contributions include property tests, calibration documentation with synthetic examples, Hindi/regional wording, accessibility fixes, and capture-quality gates.
+
+Start here:
+- [Good first issues](https://github.com/AuraPPH/aurapph-triveni-backend/labels/good%20first%20issue)
+- [Mobile app issues](https://github.com/AuraPPH/aurapph-mobile/labels/good%20first%20issue)
+- [Website issues](https://github.com/AuraPPH/aurapph/labels/good%20first%20issue)
+- [Contributing guide](CONTRIBUTING.md)
+
+Comment on an issue to claim it. Maintainers aim to respond within 48 hours.
+
 ## Running it
 
 Requires Node.js (developed on Node 22+) and npm.
