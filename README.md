@@ -1,5 +1,7 @@
 # AuraPPH TRIVENI Backend
 
+**English** · [हिन्दी](README.hi.md)
+
 TRIVENI is the estimation engine behind AuraPPH, an open, unfinished student
 research prototype for estimating postpartum haemorrhage (PPH) blood loss
 offline, for low-resource settings. This repo contains the TypeScript engine,
