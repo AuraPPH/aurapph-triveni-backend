@@ -23,6 +23,8 @@ verification harness, plus a small Vite front end used to inspect it.
 - **GREY means "cannot assess" — never a guess.** Unsupported strata or failed
   capture yield `GREY` and are excluded from numeric sums rather than being
   substituted with a nearest-stratum estimate.
+  Each reason is explained in plain language in
+  [docs/grey-reasons.md](docs/grey-reasons.md).
 - **Camera / resonance mass is shadow-only.** The mass arm logs in shadow mode
   and cannot affect the reported interval until its unlock evidence exists
   (see [DECISIONS.md](DECISIONS.md) §7).
