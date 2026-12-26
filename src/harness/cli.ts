@@ -1,6 +1,7 @@
 /**
  * Headless CLI entry point for running the complete TRIVENI verification suite in Node.
  * Run with: npx tsx src/harness/cli.ts
+ * Usage:    npx tsx src/harness/cli.ts --help
  */
 
 import { runFullSuite } from './runSuite';
@@ -14,8 +15,37 @@ const nodeProcess = (
   }
 ).process;
 
+const USAGE = `Usage: npx tsx src/harness/cli.ts [sessions-per-scenario]
+       npx tsx src/harness/cli.ts --help
+
+Runs the complete TRIVENI verification suite (golden vectors, property
+tests, a synthetic calibration round-trip, and scenarios S1-S8).
+
+Arguments:
+  sessions-per-scenario  Optional positive integer: how many synthetic
+                         sessions to run per scenario. Defaults to 2000;
+                         values below 2000 are raised to 2000 internally.
+  -h, --help             Print this usage text and exit without running
+                         the suite.
+
+Exit codes:
+  0  The suite passed, or this help text was printed.
+  1  The suite ran and a check failed, or it errored.
+  2  Invalid arguments (unknown flag, extra argument, or a
+     sessions-per-scenario value that is not a positive integer).`;
+
 async function main() {
-  const sessionsArg = nodeProcess?.argv?.[2];
+  const args = nodeProcess?.argv?.slice(2) ?? [];
+  if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) {
+    console.log(USAGE);
+    return;
+  }
+  if (args.length > 1 || (args.length === 1 && args[0].startsWith('-'))) {
+    console.error(`Unknown argument: ${args.join(' ')}\n\n${USAGE}`);
+    nodeProcess?.exit?.(2);
+    return;
+  }
+  const sessionsArg = args[0];
   const sessions = sessionsArg === undefined ? 2000 : Number(sessionsArg);
   if (!Number.isSafeInteger(sessions) || sessions <= 0) {
     console.error(
