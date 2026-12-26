@@ -113,6 +113,22 @@ describe('canonicalJson', () => {
     assert.equal(canonicalJson([]), '[]');
   });
 
+  it('preserves Unicode keys and values byte for byte without normalizing them', () => {
+    const input = { '🚀': 'café', 'नमस्ते': 'cafe\u0301' };
+    const expected = '{"नमस्ते":"cafe\u0301","🚀":"café"}';
+    const actual = canonicalJson(input);
+    assert.equal(actual, expected);
+    assert.deepEqual(utf8Bytes(actual), new TextEncoder().encode(expected));
+  });
+
+  it('sorts objects inside nested arrays while retaining empty containers and array order', () => {
+    const first = { z: [], a: [[{ y: {}, x: [2, 1] }], []] };
+    const shuffled = { a: [[{ x: [2, 1], y: {} }], []], z: [] };
+    const expected = '{"a":[[{"x":[2,1],"y":{}}],[]],"z":[]}';
+    assert.equal(canonicalJson(first), expected);
+    assert.equal(canonicalJson(shuffled), expected);
+  });
+
   it('normalizes -0 to 0', () => {
     assert.equal(canonicalJson(-0), '0');
     assert.equal(canonicalJson({ v: -0 }), '{"v":0}');
@@ -123,9 +139,15 @@ describe('canonicalJson', () => {
   });
 
   it('rejects non-finite numbers anywhere in the structure', () => {
-    assert.throws(() => canonicalJson(NaN));
-    assert.throws(() => canonicalJson({ v: Infinity }));
-    assert.throws(() => canonicalJson([1, -Infinity]));
+    assert.throws(() => canonicalJson(NaN), {
+      message: 'Canonical JSON rejects non-finite number: NaN',
+    });
+    assert.throws(() => canonicalJson({ v: Infinity }), {
+      message: 'Canonical JSON rejects non-finite number: Infinity',
+    });
+    assert.throws(() => canonicalJson([1, -Infinity]), {
+      message: 'Canonical JSON rejects non-finite number: -Infinity',
+    });
   });
 
   it('rejects undefined in arrays and unsupported types', () => {
@@ -158,10 +180,11 @@ describe('canonicalJson', () => {
   it('rejects circular structures with a clear error', () => {
     const obj: Record<string, unknown> = { a: 1 };
     obj.self = obj;
-    assert.throws(() => canonicalJson(obj), /circular/);
+    const error = { message: 'Canonical JSON rejects circular structures' };
+    assert.throws(() => canonicalJson(obj), error);
     const arr: unknown[] = [1];
     arr.push(arr);
-    assert.throws(() => canonicalJson(arr), /circular/);
+    assert.throws(() => canonicalJson(arr), error);
   });
 
   it('utf8Bytes encodes as UTF-8', () => {
